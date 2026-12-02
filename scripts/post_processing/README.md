@@ -39,6 +39,14 @@ successful native loading, the expected keyframe count, a matching geographic
 anchor and an identity ENU transform. Failed exports stay in the diagnostic
 directory and do not replace the requested final map.
 
+The default [`localization.yaml`](localization.yaml) uses the project’s
+`FilterKeyframeMerge` plugin for `sm2mm`. It converts positions and view
+directions from map coordinates into each keyframe’s frame before insertion.
+This keeps the 120° view filter usable on the cart’s MOLA stack. To rebuild only
+the metric map, supply the existing final SimpleMap and its YAML sidecar via
+`--lc-simplemap-output` and `--georef-output`, with `--skip-offline-map`,
+`--skip-loop-closure`, and `--skip-georef`.
+
 Reconstruction screens require at least 98% scan coverage and bag duration,
 finite output, at least 95% of scans at ICP quality >=0.5, no below-0.5 streak
 longer than five seconds, and no pose step over eight metres. Small startup scan
@@ -89,6 +97,7 @@ Nothing is installed over those dependencies.
 source /root/dev_ws/install/setup.bash
 cmake -S scripts/post_processing -B /root/dev_ws/build/post_processing_tools
 cmake --build /root/dev_ws/build/post_processing_tools -j2
+ctest --test-dir /root/dev_ws/build/post_processing_tools --output-on-failure
 python3 -m unittest discover -s scripts/post_processing/tests -v
 bash -n scripts/launch_mola_post_processing
 ```

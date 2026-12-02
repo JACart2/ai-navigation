@@ -113,7 +113,7 @@ class Workflow:
         self.seed = self.maps/(a.test_name+'_lc_seed.simplemap') if a.save_seed_loop_simplemap else self.endpoint/'map.simplemap'
         self.unleveled = (self.lc.with_name(self.lc.stem+'_unleveled.simplemap')
                           if a.save_unleveled_simplemap else self.narrow/'map.simplemap')
-        self.loc_pipeline = (a.localization_pipeline or self.ws/'maps/sm2mm_gicp_localmap.yaml').resolve()
+        self.loc_pipeline = (a.localization_pipeline or HERE/'localization.yaml').resolve()
         self.seed_log = self.maps/(a.test_name+'_lc_seed.log')
         self.narrow_log = self.maps/(a.test_name+'_lc_retroactive.log')
         self.roof_log = self.maps/(a.test_name+'_roof_filter.log')
@@ -122,16 +122,19 @@ class Workflow:
                              input_simplemap=str(self.sm), steps=[], status='running')
         self.started = False
 
-    def command(self, args, log, cwd=None):
+    def command(self, args, log, cwd=None, *, extra_env=None):
         args = list(map(str, args))
         print('+ '+shlex.join(args), flush=True)
         if self.a.dry_run:
             return ''
         log.parent.mkdir(parents=True, exist_ok=True)
         item = dict(command=args, cwd=str(cwd or self.root), log=str(log), started=time.time())
+        if extra_env:
+            item['environment'] = extra_env
         self.manifest['steps'].append(item)
         with log.open('w') as stream:
-            proc = subprocess.run(args, cwd=cwd or self.root, stdout=stream, stderr=subprocess.STDOUT)
+            proc = subprocess.run(args, cwd=cwd or self.root, stdout=stream, stderr=subprocess.STDOUT,
+                                  env={**os.environ, **extra_env} if extra_env else None)
         item.update(exit_code=proc.returncode, elapsed_s=time.time()-item['started'])
         self.save_manifest()
         if proc.returncode:
@@ -379,8 +382,15 @@ class Workflow:
         if not a.skip_georef_mm:
             # Stage export before publishing the requested final path.
             staged = self.root/'validated_localization.mm'
+            # sm2mm 2.10.3 advertises -l but does not load the listed plugins.
+            # The ELF loader registers our filter in this child process only.
+            plugin = self.native_build/'libpost_processing_filters.so'
+            export_env = {
+                'LD_LIBRARY_PATH': os.pathsep.join(filter(None, [str(plugin.parent), os.environ.get('LD_LIBRARY_PATH')])),
+                'LD_PRELOAD': ' '.join(filter(None, [plugin.name, os.environ.get('LD_PRELOAD')])),
+            }
             self.command(['sm2mm', '-i', self.lc, '-o', staged, '-p', self.loc_pipeline,
-                          '-l', 'libmola_metric_maps.so', '-g', self.geo], self.root/'sm2mm.log')
+                          '-l', 'libmola_metric_maps.so', '-g', self.geo], self.root/'sm2mm.log', extra_env=export_env)
             info = self.command(['mm-info', '-l', 'libmola_metric_maps.so', staged], self.root/'mm_info.log')
             if not a.dry_run:
                 validate_metric_map(info, stats['keyframes'], yaml.safe_load(self.geo.read_text()))

@@ -1,45 +1,59 @@
 # ai-navigation
-ROS2 Code for JACart2 - Please read the following before continuing
 
-## Structure
+ROS 2 packages and launch tooling for JACart2.
 
-### motor_control
-Contains the code for controlling the arduino board and processes navigation instructions. This package houses [the first steps](motor_control/README.md) in getting the cart setup. It is recommened to follow all of the instructions located here before continuing.
+## Packages
 
-### motor_control_interface
-This package contains the messages that actually allow us to communicate with the motor control nodes
+- [cart_launch](cart_control/cart_launch/README.md): cart-level autonomy launch files and per-cart configuration.
+- [localization_launch](cart_control/localization_launch/README.md): LiDAR/MOLA localization, sensor bringup, and optional GPS-assisted recovery.
+- [navigation](navigation/README.md): graph-based global/local planning, obstacle handling, and simulation tools.
+- [navigation_interface](navigation_interface/README.md): messages used by navigation and localization nodes.
+- [motor_control](motor_control/README.md): Arduino motor endpoint and its launch file.
+- [motor_control_interface](motor_control_interface/README.md): motor command message.
+- [teleop](teleop/README.md): keyboard control for a running motor endpoint.
 
-### navigation
-This package houses graph files, navigation nodes and utility scripts for the gold cart. To read more please see the [navigation README](navigation/README.md) .
+## Autonomous Stack
 
-### navigation_interface
-This package houses all the necessary msgs to communicate with the cart for navigation purposes. For more informtaion on the msg types please see the [navigation_interface README](navigation_interface/README.md).
-Contains all code and information for the processing and computing navigation, including local and global planners.
+The repository's host-side autonomous launcher uses Docker Compose and runs ROS 2 Jazzy in the backend container. It expects a Compose project at `$HOME/docker_files/compose.yaml`, with a `backend` service, and a MOLA map at `maps/with_gps2.mm` in the workspace two levels above this repository. The workspace is mounted in the container at `/root/dev_ws`.
 
-### teleop
-Used to manually control the cart using keyboard input. Requires the motor_endpoint documented in [the motor control](motor_control/README.md) package to be running first.
+From the repository root, launch the James cart with motor control disabled:
 
-## Setup
-Once this initial setup procedure is completed you should be able to follow along with the continued setup sections in other packages.
-
-1. Ensure [ROS2 humble](https://docs.ros.org/en/humble/Installation/Alternatives/Ubuntu-Development-Setup.html) is installed on your machine and navigate to /dev_ws/src by either creating the directory or going into a premade one.
-```
-mkdir -p dev_ws/src
-cd dev_ws/src
-```
-2. Clone the ai-navigation repository into dev_ws/src folder. After the clone is complete you should cd back into dev_ws.
-```
-git clone https://github.com/JACart2/ai-navigation.git
-cd ..
-```
-3. Run the setup script from the dev_ws directory.
-```
-./src/ai-navigation/motor_control/resource/startup_script.sh
+```bash
+scripts/launch_mola_stack.sh --cart james --no-motor
 ```
 
-## Quick Commands
-- ```ros2 launch motor_control motor.launch.py``` Starts the node that controls the motor
-- ```ros2 run teleop teleop_node``` Starts the teleop controller
+The helper defaults to the James cart and starts motor control unless `--no-motor` or `enable_motor:=false` is supplied. Only enable motor control when the cart and operating area are ready. Use `scripts/launch_mola_stack.sh --help` for supported options, including the Madison cart, optional UI, local ROS testing, and image building. The helper starts Docker Compose by default when run on the host.
 
-_Note: Any README that asks you to install packages with "sudo apt" is old and not fully relevant._
-_Packages are now installed within Docker containers, which are the primary way of executing the cart logic._
+To test localization recovery features, see [localization_launch](cart_control/localization_launch/README.md).
+
+## Local ROS Build
+
+For standalone package development, use a ROS 2 environment with the dependencies declared by the packages. Build from the workspace root (the directory containing `src/`):
+
+```bash
+cd /path/to/dev_ws
+colcon build --symlink-install
+source install/setup.bash
+```
+
+The autonomous Docker backend currently sources ROS 2 Jazzy. The legacy motor setup script at `motor_control/resource/startup_script.sh` performs host-level changes (including removing `brltty` and installing a udev rule), so review it before running it; it is not required by the Docker launcher.
+
+## Manual Motor Control
+
+With the workspace sourced and the cart connected, use separate terminals:
+
+```bash
+ros2 launch motor_control motor.launch.py
+```
+
+```bash
+ros2 run teleop teleop_node
+```
+
+See [motor control](motor_control/README.md) and [teleop](teleop/README.md) for hardware setup and keyboard controls.
+
+## Default Run Command
+
+```bash
+ros2 launch cart_launch autonomous_launcher.launch.py
+```

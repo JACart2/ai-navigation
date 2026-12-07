@@ -1,95 +1,23 @@
 # Navigation
 
-* This package's [structure](#structure) contains 3 folders: navigation, resource, and launch; along with ROS2 auto-generated files.
-* [Here](#setuphow-to-run) is a tutorial.
+This package contains graph-based global planning, local planning, graph/path visualization, obstacle conversion, and test utilities. Its interfaces are defined in [navigation_interface](../navigation_interface/README.md).
 
-## Structure
-### launch
-This contains the launch file.
-### navigation
-This contains the navigation python code that allows the JACART2 to navigate.
-### resource
-This contains the old scripts from Jacart1 and other resources used to transition into ROS2.
+## Launch
 
-## Running the test script
-Ensure that you have completed the initial setup that is outlined in [ai-navigation README](../../ai-navigation/README.md#setup) before continuing on to these steps.
+After building and sourcing the workspace (see the [root README](../README.md#local-ros-build)), start the navigation nodes with:
 
-1. rviz2 -d src/ai-navigation/navigation/test/visualize_path.rviz
-2. ros2 run navigation global_planner
-3. ros2 run navigation global_tester
-
-This will open an rviz window to visualize the path, run global_planner to create a path when given a start and end point, and a test node that simulates position and input data.
-
-## Setup/How to Run
-Ensure that you have completed the initial setup that is outlined in [ai-navigation README](../../ai-navigation/README.md#setup) before continuing on to these steps.
-
-1. Turn on the cart and connect the laptop via the USB-C cable located in the rear of the cart
-2. Run the global planner (for now until navigation is fully completed)
-```
-ros2 run navigation global_planner
-```
-3. Send an example starting location in another terminal
-```
-source install/setup.bash
-ros2 topic pub /limited_pose geometry_msgs/msg/PoseStamped "header:
-  stamp:
-    sec: 0
-    nanosec: 0
-  frame_id: ''
-pose:
-  position:
-    x: 0.0
-    y: 0.0
-    z: 0.0
-  orientation:
-    x: 0.0
-    y: 0.0
-    z: 0.0
-    w: 1.0
-"
-```
-4. Send a sample destination in a new terminal
-```
-source install/setup.bash
-ros2 topic pub /clicked_point geometry_msgs/msg/PointStamped "header:
-  stamp:
-    sec: 0
-    nanosec: 0
-  frame_id: ''
-point:
-    x: 0.0
-    y: 0.0
-    z: 0.0
-"
+```bash
+ros2 launch navigation navigation.launch.py calibration_config_file:=with_gps2_route_calibration.yaml
 ```
 
-## ROS Info
-#### Global Planner
+This launch starts the global and local planners, graph/path visualization, speed node, obstacle conversion, and point-cloud-to-laser-scan processing. The override selects a calibration file present in `navigation/maps`; the launch's default `SpeedBoiMap.yaml` is not included in this repository. Launch-file defaults use `/root/dev_ws/src/ai-navigation/navigation/maps`, which matches the Docker backend workspace mount. For another workspace location, pass `graph_dir` and `calibration_config_dir` explicitly as well. The launch expects the corresponding pose, path request, sensor, and configuration topics to be available. The cart-level MOLA autonomy entry point is documented in [cart_launch](../cart_control/cart_launch/README.md); this navigation launch alone does not bring up the full sensor/localization stack or motor endpoint.
 
-Subscribes to:
-- /limited_pose [PoseStamped](https://docs.ros.org/en/noetic/api/geometry_msgs/html/msg/PoseStamped.html)
-- /vehicle_state [VehicleState](../navigation_interface/msg/VehicleState.msg)
-- /clicked_point [PointStamped](https://docs.ros.org/en/lunar/api/geometry_msgs/html/msg/PointStamped.html)
-- /gps_request [LatLongPoint](../navigation_interface/msg/LatLongPoint.msg)
-- /estimated_vel_mps Float32 (m/s)
+## Simulation
 
+The simulation launch starts RViz, the global and local planners, a simulated motor endpoint, the global test node, and graph visualization. Its default calibration file, `with_gps2_route_calibration.yaml`, is included in `navigation/maps`:
 
-Publishes to: 
-- /display_gps [Marker](https://docs.ros.org/en/noetic/api/visualization_msgs/html/msg/Marker.html)
-- /global_path [LocalPointsArray](../navigation_interface/msg/LocalPointsArray.msg)
-- /gps_global_path [LatLongArray](../navigation_interface/msg/LatLongArray.msg)
-- /gps_send [LatLongPoint](../navigation_interface/msg/LatLongPoint.msg)
+```bash
+ros2 launch navigation sim_nav.launch.py
+```
 
-#### Local Planner
-Subscribes to:
-- /global_path [LocalPointsArray](../navigation_interface/msg/LocalPointsArray.msg)
-- /estimate_twist [TwistStamped] (linear velocity in m/s)
-- /ndt_pose [PoseStamped]
-- /estimated_vel_mps Float32 (m/s)
-- /stop [Stop]
-- /speed Float32 (target speed in m/s)
-
-Publishes to: 
-- /vehicle_state [VehicleState](../navigation_interface/msg/VehicleState.msg)
-- /nav_cmd [VelAngle] (`vel` in m/s)
-- ...todo
+The launch files use graph and calibration parameters; see `navigation/maps/` for the available graph and calibration files. Launch arguments can be inspected with `ros2 launch navigation navigation.launch.py --show-args` and `ros2 launch navigation sim_nav.launch.py --show-args`.

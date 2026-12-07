@@ -266,7 +266,7 @@ if [[ ! -f "$cart_config_path" ]]; then
 fi
 
 if [[ -z "$map_file" ]]; then
-  map_file="$host_dev_ws/maps/with_gps2.mm"
+  map_file="/maps/with_gps2.mm"
 else
   map_file="$(to_host_path "$map_file")"
 fi
@@ -279,10 +279,10 @@ Provide a valid map with:
   scripts/launch_mola_stack.sh --cart $cart map_file:=/path/to/map.mm
 
 Expected host map location:
-  $host_dev_ws/maps/with_gps2.mm
+  /maps/with_gps2.mm
 
 Expected container map location:
-  /root/dev_ws/maps/with_gps2.mm
+  /maps/with_gps2.mm
 EOF
   exit 1
 fi

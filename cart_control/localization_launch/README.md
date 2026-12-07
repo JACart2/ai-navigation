@@ -1,9 +1,8 @@
-# Localization Launch File
-This is the custom JACART launch file created to launch the components associated with localization
-This includes launching:
-1. Velodyne Lidar Packages - Converts data to raw velodyne packets then to velodyne pointcloud data
-2. ZED Multi Camera - Runs the ZED packages in order to collect the Data coming off the zed cameras
-3. Lidar_localization_ros2 - Takes that Velodyne point cloud data and the odomentry provided by the ZED and actually runs the localization processs
+# Localization Launches
+
+This package contains sensor bringup and localization launches. The cart autonomy launch in [cart_launch](../cart_launch/README.md) combines LiDAR bringup, MOLA map localization, navigation, and optional camera/GPS features. ZED cameras are optional sensors; the current map localization path is MOLA, not `lidar_localization_ros2`.
+
+Available launch files include Velodyne-only bringup, MOLA mapping and map localization, camera bringup, and Garmin GPS 18x bringup. Run them in a ROS 2 environment with the package dependencies installed and sourced. For the host Docker workflow, use `scripts/launch_mola_stack.sh` from the repository root.
 
 ## MOLA auto-localization supervisor
 
@@ -24,13 +23,13 @@ does not chase subtle wrong-pose cases.
 Launch with the supervisor disabled, preserving current behavior:
 
 ```bash
-scripts/launch_james_mola_stack.sh
+scripts/launch_mola_stack.sh --cart james
 ```
 
 Launch with the supervisor enabled for testing:
 
 ```bash
-scripts/launch_james_mola_stack.sh enable_mola_auto_localization:=true
+scripts/launch_mola_stack.sh --cart james enable_mola_auto_localization:=true
 ```
 
 Tune thresholds in:
@@ -54,7 +53,7 @@ healthy, it averages several good GPS fixes, pairs them with the current MOLA
 pose, then waits for healthy motion to estimate `gps_map_yaw_from_enu`.
 
 ```bash
-scripts/launch_james_mola_stack.sh \
+scripts/launch_mola_stack.sh --cart james \
   enable_mola_auto_localization:=true \
   enable_gps_recovery:=true
 ```
@@ -63,7 +62,7 @@ Manual origin/yaw inputs are still available as a fallback if auto-anchor is
 disabled or unavailable:
 
 ```bash
-scripts/launch_james_mola_stack.sh \
+scripts/launch_mola_stack.sh --cart james \
   enable_mola_auto_localization:=true \
   enable_gps_recovery:=true \
   enable_gps_auto_anchor:=false \

@@ -1,47 +1,62 @@
-# Motor Control Interfaces
-This package houses the messages that are used to communicate with the motor controller.
+# Navigation Interfaces
+
+This package defines ROS 2 messages used by navigation, localization, and obstacle-processing nodes.
 
 ## Messages
 
-LatLongArray
-```
-std_msgs/Header header
-LatLongPoint[] gpspoints
-```
-
-LatLongPoint
-```
+`LatLongPoint.msg`
+```text
 std_msgs/Header header
 float64 latitude
 float64 longitude
 float64 elevation
 ```
 
-LocalPointsArray
+`LatLongArray.msg`
+```text
+std_msgs/Header header
+LatLongPoint[] gpspoints
 ```
+
+`LocalPointsArray.msg`
+```text
 std_msgs/Header header
 geometry_msgs/Pose[] localpoints
 std_msgs/Float64 total_distance
 ```
 
-Stop
-```
+`Stop.msg`
+```text
 std_msgs/Header header
 bool stop
 std_msgs/String sender_id
 float64 distance
 ```
 
-VehicleState
-```
+`VehicleState.msg`
+```text
 std_msgs/Header header
 bool is_navigating
 bool reached_destination
 bool stopped
 ```
 
-WaypointsArray
-```
+`WaypointsArray.msg`
+```text
 std_msgs/Header header
 sensor_msgs/NavSatFix[] waypoints
+```
+
+`Obstacle.msg`
+```text
+std_msgs/Header header
+geometry_msgs/PointStamped pos
+float64 radius
+bool followable
+```
+
+`ObstacleArray.msg`
+```text
+std_msgs/Header header
+Obstacle[] obstacles
 ```

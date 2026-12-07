@@ -12,6 +12,10 @@ ROS 2 packages and launch tooling for JACart2.
 - [motor_control_interface](motor_control_interface/README.md): motor command message.
 - [teleop](teleop/README.md): keyboard control for a running motor endpoint.
 
+## ROS 2 `resource/` Folders
+
+ROS 2 Python package templates include a `resource/` directory with an empty marker file named after the package (for example, `teleop/resource/teleop`). The package's `setup.py` installs this marker into `share/ament_index/resource_index/packages`, allowing the ament index and ROS 2 tools to discover the installed package. Keep the marker and its filename; it is not a build artifact and is not recreated by each build. Other files in a `resource/` directory, such as `motor_control/resource/startup_script.sh`, are package-specific files rather than ROS 2-generated markers.
+
 ## Autonomous Stack
 
 The repository's host-side autonomous launcher uses Docker Compose and runs ROS 2 Jazzy in the backend container. It expects a Compose project at `$HOME/docker_files/compose.yaml`, with a `backend` service, and a MOLA map at `maps/with_gps2.mm` in the workspace two levels above this repository. The workspace is mounted in the container at `/root/dev_ws`.

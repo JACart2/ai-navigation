@@ -40,6 +40,10 @@ cart_control/localization_launch/param/mola_auto_localization_supervisor.yaml
 
 ### GPS-assisted recovery
 
+GPS-assisted recovery and auto-anchor have not been tested end-to-end on the
+cart. Treat these features as experimental and verify their behavior before
+relying on them in a run.
+
 The supervisor can optionally use `/fix` as an independent recovery hint after
 MOLA localization is suspected lost. GPS is not fused continuously and does not
 override a healthy LiDAR localization; it only seeds `/relocalize_near_pose`

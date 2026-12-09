@@ -4,10 +4,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pipeline import consolidation_config
+from run import Workflow, parser
 
 BUILD = Path(os.environ.get('DEV_WS', '/root/dev_ws'))/'build/post_processing_tools'
 
@@ -66,6 +71,28 @@ class NativeTests(unittest.TestCase):
             gated = root/'gated.simplemap'
             self.command(BUILD/'simplemap_tools', 'attach-bag', cfg, raw, gated, '.1')
             self.assertEqual(self.stats(gated)['gnss_observations'], 3)
+            self.check_localization_exports(root, roof)
+
+    def check_localization_exports(self, root, simplemap):
+        georef = root/'georef.yaml'
+        georef.write_text(yaml.safe_dump(dict(
+            type='mp2p_icp::Georeferencing', defined=True, geo_coord=dict(lat=38.4, lon=-78.8, altitude=400.),
+            T_enu_to_map=dict(mean=dict(x=2., y=3., z=0., yaw_deg=90., pitch_deg=0., roll_deg=0.), cov=dict(rows=6, cols=6, data=[0.]*36)),
+        )))
+        output = root/'custom.mm'
+        args = parser().parse_args([
+            'fixture', '--maps-dir', str(root), '--skip-offline-map', '--skip-loop-closure',
+            '--skip-georef', '--lc-simplemap-output', str(simplemap), '--georef-output', str(georef),
+            '--georef-mm-output', str(output),
+        ])
+        workflow = Workflow(args)
+        workflow.root.mkdir()
+        workflow.consolidated_config = consolidation_config(yaml.safe_load(workflow.loc_pipeline.read_text()))
+        workflow.export()
+        for target, count, point_count in [(output, 6, 6), (root/'custom_consolidated.mm', 1, 6)]:
+            summary = self.command('mm-info', '-l', 'libmola_metric_maps.so', target)
+            self.assertIn(f'{count} keyframes, {point_count}.00', summary)
+
 
 
 if __name__ == '__main__': unittest.main()

@@ -367,8 +367,9 @@ if [[ -z "$georef_output" ]]; then
   fi
 fi
 georef_mm_output="${georef_mm_output:-$maps_dir/${test_name}_georef_localization.mm}"
-seed_loop_log="$maps_dir/${test_name}_lc_seed.log"
-retroactive_loop_log="$maps_dir/${test_name}_lc_retroactive.log"
+logs_dir="$maps_dir/${test_name}_post_processing"
+seed_loop_log="$logs_dir/${test_name}_lc_seed.log"
+retroactive_loop_log="$logs_dir/${test_name}_lc_retroactive.log"
 
 cleanup_temporary_artifacts() {
   if [[ "$georef_is_temporary" == true && "$dry_run" != true ]]; then
@@ -446,6 +447,7 @@ run_logged_cmd() {
   if [[ "$dry_run" == true ]]; then
     return 0
   fi
+  mkdir -p -- "$(dirname -- "$log_file")"
   set +e
   "$@" 2>&1 | tee "$log_file"
   local command_status="${PIPESTATUS[0]}"

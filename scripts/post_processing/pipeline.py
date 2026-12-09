@@ -186,3 +186,27 @@ def validate_metric_map(log, keyframes, georef=None):
             raise ValueError('Exported map anchor disagrees with georeferencing')
         if any(abs(float(v)) > 1e-4 for v in transform[1].split()):
             raise ValueError('Exported map is not in the expected ENU coordinates')
+
+
+def consolidation_config(config):
+    """Accumulate the same input clouds as the structured localization export."""
+    targets = {
+        entry['params']['target_layer']
+        for entry in config.get('generators', [])
+        if (entry['params'].get('metric_map_definition') or {}).get('class')
+        == 'mola::KeyframePointCloudMap'
+    }
+    merges = [
+        entry for entry in config.get('filters', [])
+        if entry['class_name'] in ('post_processing::FilterKeyframeMerge', 'mp2p_icp_filters::FilterMerge')
+        and entry['params'].get('target_layer') in targets
+    ]
+    if len(targets) != 1 or len(merges) != 1:
+        raise ValueError('Consolidated export requires one KeyframePointCloudMap generator and one merge into it')
+    merge = merges[0]
+    merge['class_name'] = 'post_processing::FilterAccumulateKeyframe'
+    finalizer = dict(class_name='post_processing::FilterFinalizeConsolidation',
+                     params=dict(input_pointcloud_layer='post_processing_consolidated_points',
+                                 target_layer=merge['params']['target_layer']))
+    config['final_filters'] = [finalizer, *(config.get('final_filters') or [])]
+    return config

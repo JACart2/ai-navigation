@@ -149,10 +149,10 @@ The default outputs are:
 - `TEST_NAME_offline.simplemap`: The source map.
 - `TEST_NAME_lc.simplemap`: The roof-stripped, E08-corrected, endpoint-refined, narrowly corrected, and rigidly leveled source map.
 - `TEST_NAME_georef_localization.mm`: The structured live-localization map with georeferencing.
-- `TEST_NAME_lc_seed.log`: Seed registration, atomic-consensus, and GNC record.
-- `TEST_NAME_lc_retroactive.log`: Narrow automatic candidate and final GNC record.
-- `TEST_NAME_roof_filter.log`: Removed-point counts and roof-filter execution record.
-- `TEST_NAME_lc_e08.log`: Dense E08 candidate quality, accepted constraints, and final GNC decisions.
+- `TEST_NAME_post_processing/TEST_NAME_lc_seed.log`: Seed registration, atomic-consensus, and GNC record.
+- `TEST_NAME_post_processing/TEST_NAME_lc_retroactive.log`: Narrow automatic candidate and final GNC record.
+- `TEST_NAME_post_processing/TEST_NAME_roof_filter.log`: Removed-point counts and roof-filter execution record.
+- `TEST_NAME_post_processing/TEST_NAME_lc_e08.log`: Dense E08 candidate quality, accepted constraints, and final GNC decisions.
 - `TEST_NAME_post_processing/`: Generated configurations, command/binary provenance, reconstruction audit, keyframe review, GNSS-preservation checks, and retained raw/roof/E08 intermediate maps.
 
 ### 6. Inspect The Result
@@ -407,8 +407,8 @@ The narrow refinement pass should report nearby automatic candidates, positive
 quality acceptance, and a final GNC inlier/outlier count. A zero-factor seed,
 rejected atomic hypothesis, or zero accepted automatic corrections is not a
 successful reproduction of this workflow. The launcher stops before leveling/georeferencing on these failures and preserves
-the diagnostic records. Inspect the roof/E08 logs, `TEST_NAME_lc_seed.log`, and
-`TEST_NAME_lc_retroactive.log`. Native map loading and cleaner geometry do not
+the diagnostic records. In `TEST_NAME_post_processing/`, inspect the roof/E08 logs,
+`TEST_NAME_lc_seed.log`, and `TEST_NAME_lc_retroactive.log`. Native map loading and cleaner geometry do not
 establish runtime localization accuracy; validate localization separately.
 
 To inspect intermediate maps, add:

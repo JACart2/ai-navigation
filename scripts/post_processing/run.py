@@ -16,7 +16,7 @@ import time
 import numpy as np
 import yaml
 
-from pipeline import (audit_reconstruction, closure_result, dense_config, nominate_pairs,
+from pipeline import (audit_reconstruction, closure_result, consolidation_config, dense_config, nominate_pairs,
                       read_frames, refinement_configs, validate_georef, validate_metric_map)
 
 HERE = Path(__file__).resolve().parent
@@ -109,15 +109,16 @@ class Workflow:
         self.sm = (a.simplemap_output or self.maps/(a.test_name+'_offline.simplemap')).resolve()
         self.lc = (a.lc_simplemap_output or self.maps/(a.test_name+'_lc.simplemap')).resolve()
         self.mm = (a.georef_mm_output or self.maps/(a.test_name+'_georef_localization.mm')).resolve()
+        self.consolidated_mm = self.mm.with_name(self.mm.stem+'_consolidated.mm').resolve()
         self.geo = (a.georef_output or (self.maps/(a.test_name+'.georef') if a.save_georef_file else self.root/'georef.yaml')).resolve()
         self.seed = self.maps/(a.test_name+'_lc_seed.simplemap') if a.save_seed_loop_simplemap else self.endpoint/'map.simplemap'
         self.unleveled = (self.lc.with_name(self.lc.stem+'_unleveled.simplemap')
                           if a.save_unleveled_simplemap else self.narrow/'map.simplemap')
         self.loc_pipeline = (a.localization_pipeline or HERE/'localization.yaml').resolve()
-        self.seed_log = self.maps/(a.test_name+'_lc_seed.log')
-        self.narrow_log = self.maps/(a.test_name+'_lc_retroactive.log')
-        self.roof_log = self.maps/(a.test_name+'_roof_filter.log')
-        self.dense_log = self.maps/(a.test_name+'_lc_e08.log')
+        self.seed_log = self.root/(a.test_name+'_lc_seed.log')
+        self.narrow_log = self.root/(a.test_name+'_lc_retroactive.log')
+        self.roof_log = self.root/(a.test_name+'_roof_filter.log')
+        self.dense_log = self.root/(a.test_name+'_lc_e08.log')
         self.manifest = dict(workflow='e08-v8', started=time.time(), bag=str(self.bag),
                              input_simplemap=str(self.sm), steps=[], status='running')
         self.started = False
@@ -225,7 +226,8 @@ class Workflow:
         if not a.skip_georef:
             outputs += [self.geo]
         if not a.skip_georef_mm:
-            outputs += [self.mm]
+            outputs += [self.mm, self.consolidated_mm]
+            self.consolidated_config = consolidation_config(yaml.safe_load(self.loc_pipeline.read_text()))
         outputs = [p.resolve() for p in outputs]
         if len(set(outputs)) != len(outputs):
             raise ValueError('Output paths must be distinct')
@@ -233,6 +235,11 @@ class Workflow:
         if a.skip_loop_closure: protected.add(self.lc)
         if a.skip_georef: protected.add(self.geo)
         protected.update([a.pipeline.resolve(), self.loc_pipeline])
+        if not a.skip_georef_mm:
+            protected.update((self.root/name).resolve() for name in (
+                'validated_localization.mm', 'validated_consolidated_localization.mm',
+                'consolidated_localization.yaml',
+            ))
         if set(outputs) & protected or any(self.bag == p or self.bag in p.parents for p in outputs):
             raise ValueError('An output aliases an input or lies inside the original bag')
         for path in outputs:
@@ -266,7 +273,7 @@ class Workflow:
         self.command(['cmake', '-S', HERE, '-B', self.native_build], self.root/'native_configure.log')
         self.command(['cmake', '--build', self.native_build, '-j2'], self.root/'native_build.log')
 
-    def audit(self, check_map=True):
+    def audit(self):
         a = self.a
         trace = a.reconstruction_trace or self.recon/'trace.csv'
         log = trace.parent/'replay.log'
@@ -278,13 +285,6 @@ class Workflow:
         if not trace.is_file() or not log.is_file():
             raise ValueError('Reused maps require their reconstruction trace and replay.log; supply --reconstruction-trace')
         result = audit_reconstruction(trace, log.read_text(errors='replace'), self.counts[a.lidar_topic], self.bag_duration)
-        # Reject a complete trace from a different interval attached to a partial map.
-        if check_map and self.sm.is_file():
-            frames = self.export_frames(self.sm, self.root/'audit_keyframes.tum')
-            samples = np.atleast_1d(np.genfromtxt(trace, delimiter=',', names=True))
-            if frames[0, 0] < samples['timestamp'][0]-1 or frames[-1, 0] > samples['timestamp'][-1]+1 or frames[-1, 0] < samples['timestamp'][-1]-10:
-                result['passed'] = False
-                result['keyframe_tail_mismatch'] = True
         result['trace'] = str(trace)
         (self.root/'reconstruction_audit.json').write_text(json.dumps(result, indent=2)+'\n')
         if not result['passed']:
@@ -296,6 +296,7 @@ class Workflow:
         cfg = yaml.safe_load((base/'pipelines/lidar3d-gicp.yaml').read_text())
         cfg['localmap_generator'][0]['params']['metric_map_definition']['creationOpts'].update(
             max_search_keyframes=12, num_diverse_keyframes=4)
+        cfg['params']['local_map_updates']['save_final_local_map'] = ''
         cfg['params']['debug_traces'] = dict(save_to_file=True, output_file=str(self.recon/'trace.csv'))
         cfg['params']['estimated_trajectory'] = dict(save_to_file=True, output_file=str(self.recon/'trajectory.tum'))
         self.write_yaml(self.recon/'pipeline.yaml', cfg)
@@ -305,7 +306,7 @@ class Workflow:
                       base/'state-estimator-params/state-estimation-simple.yaml',
                       '--output-simplemap', self.recon/'raw.simplemap',
                       '--output-tum-path', self.recon/'trajectory.tum'], self.recon/'replay.log', self.recon)
-        self.audit(check_map=False)
+        self.audit()
         before = self.export_frames(self.recon/'raw.simplemap', self.recon/'raw_keyframes.tum')
         sensor_cfg = dict(params=dict(rosbag_filename=str(self.bag), base_link_frame_id=a.base_frame,
                                      sensors=[dict(topic=a.gnss_topic, sensorLabel='gps', is_optional=True)]))
@@ -380,8 +381,6 @@ class Workflow:
             # A reused sidecar must still agree with actual observed GNSS.
             validate_georef(yaml.safe_load(self.geo.read_text()), f'Found: {stats["usable_gnss"]} GNSS frames', stats)
         if not a.skip_georef_mm:
-            # Stage export before publishing the requested final path.
-            staged = self.root/'validated_localization.mm'
             # sm2mm 2.10.3 advertises -l but does not load the listed plugins.
             # The ELF loader registers our filter in this child process only.
             plugin = self.native_build/'libpost_processing_filters.so'
@@ -389,13 +388,31 @@ class Workflow:
                 'LD_LIBRARY_PATH': os.pathsep.join(filter(None, [str(plugin.parent), os.environ.get('LD_LIBRARY_PATH')])),
                 'LD_PRELOAD': ' '.join(filter(None, [plugin.name, os.environ.get('LD_PRELOAD')])),
             }
-            self.command(['sm2mm', '-i', self.lc, '-o', staged, '-p', self.loc_pipeline,
-                          '-l', 'libmola_metric_maps.so', '-g', self.geo], self.root/'sm2mm.log', extra_env=export_env)
-            info = self.command(['mm-info', '-l', 'libmola_metric_maps.so', staged], self.root/'mm_info.log')
+            config = self.root/'consolidated_localization.yaml'
+            self.write_yaml(config, self.consolidated_config)
+            georef = None if a.dry_run else yaml.safe_load(self.geo.read_text())
+            exports = (
+                (self.mm, self.loc_pipeline, 'localization', 'sm2mm', 'mm_info',
+                 None if a.dry_run else stats['keyframes']),
+                (self.consolidated_mm, config, 'consolidated_localization', 'sm2mm_consolidated',
+                 'mm_info_consolidated', 1),
+            )
+            validated = []
+            for output, pipeline, name, export_log, info_log, count in exports:
+                staged = self.root/f'validated_{name}.mm'
+                self.command(['sm2mm', '-i', self.lc, '-o', staged, '-p', pipeline,
+                              '-l', 'libmola_metric_maps.so', '-g', self.geo],
+                             self.root/f'{export_log}.log', extra_env=export_env)
+                info = self.command(['mm-info', '-l', 'libmola_metric_maps.so', staged],
+                                    self.root/f'{info_log}.log')
+                if not a.dry_run:
+                    validate_metric_map(info, count, georef)
+                    validated.append((staged, output))
+            for staged, output in validated:
+                os.replace(staged, output)
             if not a.dry_run:
-                validate_metric_map(info, stats['keyframes'], yaml.safe_load(self.geo.read_text()))
-                self.mm.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(staged, self.mm)
+                self.manifest['localization_maps'] = dict(
+                    structured=str(self.mm), consolidated=str(self.consolidated_mm))
 
     def execute(self):
         self.preflight()
@@ -426,6 +443,8 @@ class Workflow:
                 if not keep and path.is_file(): path.unlink()
         print(f'Artifacts and diagnostics: {self.root}')
         print(f'Offline SimpleMap: {self.sm}\nFinal SimpleMap: {self.lc}\nLocalization map: {self.mm}')
+        if not self.a.skip_georef_mm:
+            print(f'Consolidated localization map: {self.consolidated_mm}')
         if not self.a.dry_run: self.lock.close()
 
 

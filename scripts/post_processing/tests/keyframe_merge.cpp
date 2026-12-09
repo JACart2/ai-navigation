@@ -71,4 +71,27 @@ int main(int argc, char** argv)
     source->getPoint(0, point);
     ASSERT_((point - mapPoint).norm() < 1e-5);
     ASSERT_NEAR_(source->getPointsBufferRef_float_field("view_x")->at(0), mapView.x, 1e-6);
+
+    const auto accumulateConfig = mrpt::containers::yaml::FromText(R"(
+- class_name: post_processing::FilterAccumulateKeyframe
+  params:
+    input_pointcloud_layer: source
+    target_layer: localmap
+    input_layer_in_local_coordinates: true
+    robot_pose: [12, -5, 2, 2.356194490192345, 0.2, -0.1]
+)");
+    const auto accumulate = mp2p_icp_filters::filter_pipeline_from_yaml(accumulateConfig);
+    accumulate.front()->attachToParameterSource(parameters);
+    parameters.realize();
+    map.layers["source"] = target->cloud;
+    mp2p_icp_filters::apply_filter_pipeline(accumulate, map);
+    mp2p_icp_filters::apply_filter_pipeline(accumulate, map);
+    const auto consolidated = map.point_layer("post_processing_consolidated_points");
+    ASSERT_EQUAL_(consolidated->size(), 2);
+    consolidated->getPoint(1, point);
+    ASSERT_((point - mapPoint).norm() < 1e-5);
+    ASSERT_NEAR_(consolidated->getPointsBufferRef_float_field("view_x")->at(1), mapView.x, 1e-6);
+    ASSERT_NEAR_(consolidated->getPointsBufferRef_float_field("view_y")->at(1), mapView.y, 1e-6);
+    ASSERT_NEAR_(consolidated->getPointsBufferRef_float_field("view_z")->at(1), mapView.z, 1e-6);
+    ASSERT_EQUAL_(consolidated->getPointsBufferRef_float_field("intensity")->at(1), 12.5f);
 }

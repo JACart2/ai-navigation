@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# V8 is implemented by the run-local E08 orchestrator. The original v7/v6
+# implementation below remains available through --workflow v7 / legacy mode.
+if [[ "${MOLA_POST_PROCESSING_LEGACY:-0}" != 1 ]]; then
+  post_processing_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/post_processing"
+  if [[ " $* " != *" --help "* && " $* " != *" -h "* ]]; then
+    post_processing_setup="${DEV_WS:-/root/dev_ws}/install/setup.bash"
+    [[ -f "$post_processing_setup" ]] || { echo "Workspace setup not found: $post_processing_setup" >&2; exit 1; }
+    set +u
+    source "$post_processing_setup"
+    set -u
+  fi
+  exec python3 "$post_processing_dir/run.py" "$@"
+fi
+
 usage() {
   cat <<'USAGE'
 Usage:
@@ -353,8 +367,9 @@ if [[ -z "$georef_output" ]]; then
   fi
 fi
 georef_mm_output="${georef_mm_output:-$maps_dir/${test_name}_georef_localization.mm}"
-seed_loop_log="$maps_dir/${test_name}_lc_seed.log"
-retroactive_loop_log="$maps_dir/${test_name}_lc_retroactive.log"
+logs_dir="$maps_dir/${test_name}_post_processing"
+seed_loop_log="$logs_dir/${test_name}_lc_seed.log"
+retroactive_loop_log="$logs_dir/${test_name}_lc_retroactive.log"
 
 cleanup_temporary_artifacts() {
   if [[ "$georef_is_temporary" == true && "$dry_run" != true ]]; then
@@ -432,6 +447,7 @@ run_logged_cmd() {
   if [[ "$dry_run" == true ]]; then
     return 0
   fi
+  mkdir -p -- "$(dirname -- "$log_file")"
   set +e
   "$@" 2>&1 | tee "$log_file"
   local command_status="${PIPESTATUS[0]}"
